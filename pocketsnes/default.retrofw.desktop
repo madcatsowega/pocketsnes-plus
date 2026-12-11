@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=PocketSNES+
-Comment=SNES/SFC Emulator (XBurst1 Fast SA-1)
+Comment=Fast SNES/SFC Emulator (MXU + AUX S-DSP)
 Exec=pocketsnes.dge %f
 Icon=pocketsnes
 Categories=emulators;
