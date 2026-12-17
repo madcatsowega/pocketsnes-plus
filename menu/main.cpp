@@ -14,6 +14,7 @@
 #include "soundux.h"
 #include "snapshot.h"
 #include "scaler.h"
+#include <rs97_resume.h>
 
 #define SNES_SCREEN_WIDTH  256
 #define SNES_SCREEN_HEIGHT 192
@@ -43,6 +44,22 @@ static u32 mFramesCleared=0;
 static u32 mInMenu=0;
 static int32 mBaseHMax=0;
 static u32 mFracPhase=0;
+static int mRs97SnapExit=0;
+static int mRs97AutoResumePending=0;
+
+static void build_rs97_resume_path(s8 *out, size_t out_sz)
+{
+	s8 fname[SAL_MAX_PATH], ext[SAL_MAX_PATH], dir[SAL_MAX_PATH], drv[16];
+	_splitpath(mRomName, drv, dir, fname, ext);
+	snprintf(out, out_sz, "%s%s%s.rs97resume.sv", sal_DirectoryGetHome(), SAL_DIR_SEP, fname);
+}
+
+static void build_rs97_slot_path(s8 *out, size_t out_sz, int slot)
+{
+	s8 fname[SAL_MAX_PATH], ext[SAL_MAX_PATH], dir[SAL_MAX_PATH], drv[16];
+	_splitpath(mRomName, drv, dir, fname, ext);
+	snprintf(out, out_sz, "%s%s%s.%s%d", sal_DirectoryGetHome(), SAL_DIR_SEP, fname, SAVESTATE_EXT, slot);
+}
 
 volatile bool argv_rom_loaded = false;
 
@@ -638,6 +655,40 @@ int Run(int sound)
 			sal_AudioGenerate(sal_AudioGetSamplesPerFrame() - SamplesDoneThisFrame);
 		SamplesDoneThisFrame = 0;
 		so.err_counter = 0;
+
+		if (rs97_resume_consume_snapshot_req())
+		{
+			s8 rpath[SAL_MAX_PATH];
+			build_rs97_resume_path(rpath, sizeof(rpath));
+			sal_AudioPause();
+			PSNESForceSaveSRAM();
+			SaveStateFile(rpath);
+			mRs97SnapExit = 1;
+			mEnterMenu = 1;
+			break;
+		}
+		{
+			int rs_load = 0, rs_slot = 0;
+			if (rs97_resume_consume_state_cmd(&rs_load, &rs_slot))
+			{
+				s8 spath[SAL_MAX_PATH];
+				char tmsg[48];
+				build_rs97_slot_path(spath, sizeof(spath), rs_slot);
+				if (rs_load) {
+					if (LoadStateFile(spath))
+						snprintf(tmsg, sizeof(tmsg), "SNES Loaded Slot %d", rs_slot);
+					else
+						snprintf(tmsg, sizeof(tmsg), "SNES Slot %d Empty", rs_slot);
+				} else {
+					PSNESForceSaveSRAM();
+					if (SaveStateFile(spath))
+						snprintf(tmsg, sizeof(tmsg), "SNES Saved Slot %d", rs_slot);
+					else
+						snprintf(tmsg, sizeof(tmsg), "SNES Save Failed");
+				}
+				rs97_toast(tmsg);
+			}
+		}
   	}
 
 	sal_AudioPause();
@@ -851,6 +902,8 @@ int mainEntry(int argc, char* argv[])
 
 	sal_Init();
 	sal_VideoInit(16);
+	rs97_resume_init();
+	mRs97AutoResumePending = rs97_resume_is_auto_resume();
 
 	mRomName[0]=0;
 	if (argc >= 2) {
@@ -891,6 +944,17 @@ int mainEntry(int argc, char* argv[])
 				MenuMessageBox("Loading game settings...",mRomName,"",MENU_MESSAGE_BOX_MODE_MSG);
 				LoadCurrentOptions();
 
+				if (mRs97AutoResumePending)
+				{
+					s8 rpath[SAL_MAX_PATH];
+					mRs97AutoResumePending = 0;
+					build_rs97_resume_path(rpath, sizeof(rpath));
+					if (sal_FileExists(rpath) == SAL_TRUE && LoadStateFile(rpath))
+					{
+						rs97_toast("Resumed SNES Snapshot");
+					}
+				}
+
 				event=EVENT_RUN_ROM;
 		  	}
 		}
@@ -910,7 +974,11 @@ int mainEntry(int argc, char* argv[])
 				RunSound();
 			else	RunNoSound();
 
-			event=EVENT_NONE;
+			if (mRs97SnapExit) {
+				event = EVENT_EXIT_APP;
+			} else {
+				event=EVENT_NONE;
+			}
 		}
 
 		if(event==EVENT_EXIT_APP) break;
