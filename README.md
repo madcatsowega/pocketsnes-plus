@@ -102,3 +102,9 @@ For maximum performance (matching the official release binary), build with 2-pas
 - **Snes9x Team** — Original Snes9x 1.43 emulation core
 - **PocketSNES & RetroFW Contributors** (Scott Ramsby, Nebuleon, pingflood, and the OpenDingux / RetroFW community) — PocketSNES port, menu, and SAL layer
 - **Sean Baker (`madcatsowega`)** — RS-97 Plus / JZ4760B AUX S-DSP offload, MXU 1.0 SIMD acceleration, SA-1 / PPU optimizations, and GCC 11.2 PGO release builds
+
+---
+
+## About This Project
+
+This is a personal hobby project built for my own RS-97 Plus using AI-assisted workflows, with all features and builds tested on real hardware. I'm sharing it as-is in case others find it useful, but I'm not accepting pull requests or providing ongoing support / issue triage. Feel free to fork the repository and adapt it however you like!
